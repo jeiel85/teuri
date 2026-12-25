@@ -127,43 +127,45 @@ check(log.box is not None and saved() is None, f"the tree's picture is told wher
 # A press where there is tree hangs the ornament picked (the red ball at first); a press beside the tree hangs nothing.
 w = press(500, 500, "hang"); check(near(w, 2, 500, 500) and w[1] == "0" and w[4] == "1", f"a red ball hangs where the tree was pressed: {w}"); ball = (int(w[2]), int(w[3]))
 check(lambda: (room() or {}).get("count") == 1 and saved() == (0, [(0, *ball)]), "the screen counts it and it is written down")
-w = press(60, 150, "miss"); check(w is not None and not log.said("hang", time.time() - 2) and room()["count"] == 1, f"beside the tree nothing hangs: {w}")
+t = time.time(); w = press(60, 150, "miss"); check(w is not None and not log.said("hang", t) and room()["count"] == 1, f"beside the tree nothing hangs: {w}")
 pick(3); w = press(400, 640, "hang"); check(near(w, 2, 400, 640) and w[1] == "3" and w[4] == "2", f"a bell hangs: {w}"); bell = (int(w[2]), int(w[3]))
 # A star hung near the tip goes onto the tip.
 pick(5); w = press(560, 70, "hang"); check(w is not None and w[1] == "5" and w[4] == "3" and int(w[3]) < 30 and not near(w, 2, 560, 70, 5), f"a star pressed beside the tip goes onto it: {w}"); tip = (int(w[2]), int(w[3]))
 shot("2-three")
 # Pressed without moving, an ornament only swings; dragged, it hangs where it is let go; dragged off the tree, it comes off.
-w = press(*bell, "swing"); check(w is not None and room()["count"] == 3 and len(saved()[1]) == 3, f"a press on the bell sets it swinging and hangs nothing: {w}")
+w = press(*bell, "swing"); check(lambda: w is not None and room()["count"] == 3 and len(saved()[1]) == 3, f"a press on the bell sets it swinging and hangs nothing: {w}")
 w = drag(bell, (600, 720), "move"); check(near(w, 1, 600, 720, 14) and w[3] == "3", f"the bell is dragged elsewhere: {w}"); there = (int(w[1]), int(w[2]))
-check(saved() == (0, [(0, *ball), (5, *tip), (3, *there)]), f"it is written down there, in front of the others: {saved()}")
+check(lambda: saved() == (0, [(0, *ball), (5, *tip), (3, *there)]), f"it is written down there, in front of the others")
 w = drag(there, (40, 300), "drop"); check(w is not None and w[1] == "2", f"dragged off the tree it comes off: {w}"); check(lambda: (room() or {}).get("count") == 2 and saved() == (0, [(0, *ball), (5, *tip)]), "two are left")
 # Steps back: the bell is on again where it was dragged to, then where it was hung.
-UNDO = find("되돌리기"); t = time.time(); tap(UNDO); check(log.wait("undo", 4, t) is not None and saved() == (0, [(0, *ball), (5, *tip), (3, *there)]), f"a step back puts the bell on again: {saved()}")
-t = time.time(); tap(UNDO); check(log.wait("undo", 4, t) is not None and saved() == (0, [(0, *ball), (3, *bell), (5, *tip)]), f"another puts it back where it was hung: {saved()}")
+# (The log is written before the save is: the save is asked for again for a moment.)
+UNDO = find("되돌리기"); t = time.time(); tap(UNDO); check(log.wait("undo", 4, t) is not None, "a step back is taken"); check(lambda: saved() == (0, [(0, *ball), (5, *tip), (3, *there)]), "it puts the bell on again")
+t = time.time(); tap(UNDO); check(log.wait("undo", 4, t) is not None, "another step back"); check(lambda: saved() == (0, [(0, *ball), (3, *bell), (5, *tip)]), "it puts the bell back where it was hung")
 # Opened again, the tree is as it was left.
 was = saved(); g = start(); check(g["count"] == 3 and saved() == was, "opened again, the tree is as it was left")
 # The lights.
 t = time.time(); tap(find("전구 켜기")); check(log.wait("lit", 4, t) == ["lit", "1"], "the lights go on"); time.sleep(1.2); shot("3-lit"); g = room()
-check(g is not None and g["lit"] is True and g["count"] == 3 and saved()[0] == 1, "the screen can still be read with the lights on, and they are written down")
-t = time.time(); tap(find("전구 끄기")); check(log.wait("lit", 4, t) == ["lit", "0"] and saved()[0] == 0, "and off")
+check(lambda: g is not None and g["lit"] is True and g["count"] == 3 and saved()[0] == 1, "the screen can still be read with the lights on, and they are written down")
+t = time.time(); tap(find("전구 끄기")); check(log.wait("lit", 4, t) == ["lit", "0"], "and off"); check(lambda: saved()[0] == 0, "which is written down too")
 # Everything off, after asking; a step back puts it all on again.
 CLEAR = find("모두 떼기"); tap(CLEAR); check(lambda: (room() or {}).get("panel") == "clear", "taking everything off asks first"); shot("4-asks")
 sh("input keyevent 4"); check(lambda: (lambda r: r is not None and r["panel"] is None and r["count"] == 3)(room()), "back says no")
 tap(CLEAR); check(lambda: (room() or {}).get("panel") == "clear", "asked again"); t = time.time(); tap(last("모두 떼기", screen()))
 check(log.wait("clear", 4, t) is not None, "yes takes everything off"); check(lambda: (lambda r: r is not None and r["panel"] is None and r["count"] == 0)(room()) and saved() == (0, []), "the tree is bare")
-t = time.time(); tap(UNDO); check(log.wait("undo", 4, t) is not None and saved() == was, "a step back puts everything on again")
+t = time.time(); tap(UNDO); check(log.wait("undo", 4, t) is not None, "a step back after that"); check(lambda: saved() == was, "it puts everything on again")
 # The rules and the sound.
 tap(find("놀이 방법")); check(lambda: (room() or {}).get("panel") == "rules", "the rules open"); shot("5-rules"); sh("input keyevent 4"); check(lambda: (room() or {}).get("panel") is None, "back closes them")
 tap(find("소리 끄기")); check(lambda: named("소리 켜기"), "the sound can be turned off"); g = start(); check(named("소리 켜기", g["xml"]), "and stays off"); tap(find("소리 켜기")); check(lambda: named("소리 끄기"), "and on again")
 
-# Other shapes of screen: opened anew in each, every ornament of the tray is whole on the screen and large enough, and a press on the tree still hangs.
-def whole(what, dp, wide, high):
+# Other shapes of screen: opened anew in each, every ornament of the tray is whole on the screen and large enough, and a press on the tree still hangs
+# (each at a bare place of its own: one where something hangs would take hold of that instead).
+def whole(what, dp, wide, high, x, y):
     g = start(); log.take(); cells = [b for w, b in nodes(g["xml"]) if w in NAMES]; small = [b for b in cells if b[2] - b[0] < 44 * dp or b[3] - b[1] < 44 * dp]; out = [b for b in cells if b[0] < 0 or b[1] < 0 or b[2] > wide or b[3] > high]
-    n = g["count"]; w = press(500, 560, "hang"); shot(what.replace(" ", "-"))
+    n = g["count"]; w = press(x, y, "hang"); shot(what.replace(" ", "-"))
     check(len(cells) == 10 and not small and not out and w is not None and int(w[4]) == n + 1, f"{what}: ten ornaments in the tray, none too small {small[:2]} or off the screen {out[:2]}, and a press hangs one ({w})")
-sh("wm size 720x1280; wm density 320"); time.sleep(2); whole("a small phone", 2.0, 720, 1280)
-sh("wm size reset; wm density reset; settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(3); whole("on its side", 2.625, HIGH, WIDE)
-sh("settings put system user_rotation 0"); time.sleep(3); sh("settings put system font_scale 1.3"); time.sleep(2); whole("large letters", 2.625, WIDE, HIGH)
+sh("wm size 720x1280; wm density 320"); time.sleep(2); whole("a small phone", 2.0, 720, 1280, 620, 560)
+sh("wm size reset; wm density reset; settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(3); whole("on its side", 2.625, HIGH, WIDE, 380, 560)
+sh("settings put system user_rotation 0"); time.sleep(3); sh("settings put system font_scale 1.3"); time.sleep(2); whole("large letters", 2.625, WIDE, HIGH, 500, 380)
 sh("settings put system font_scale 1.0"); time.sleep(1); start(); log.take(); BOX = log.box
 
 # The release build says nothing to the log: the tree's picture is where the debug build had it, and the screen counts what hangs.

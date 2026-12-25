@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.core.content.edit
+import androidx.core.view.WindowCompat
 import com.jeiel85.teuri.R
 import com.jeiel85.teuri.core.*
 
@@ -70,12 +72,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         sound = Sound(this)
         val tree = Tree(kept.getString("tree", "").orEmpty())
-        enableEdgeToEdge(SystemBarStyle.auto(0, 0), SystemBarStyle.auto(0, 0))
+        enableEdgeToEdge(SystemBarStyle.light(0, 0), SystemBarStyle.light(0, 0))
         setContent {
             var on by remember { mutableStateOf(kept.getBoolean("sound", true)) }
             sound.on = on
             MaterialTheme(lightColorScheme(primary = RED, onPrimary = PANEL, surface = PANEL, onSurface = INK)) {
-                Room(tree, sound, on, setSound = { on = !on; kept.edit { putBoolean("sound", on) } }, save = { kept.edit { putString("tree", tree.log) } }, tell = tell)
+                // (The marks of the system's bars are dark on the light room and light on the dark one, whatever the phone's own theme is.)
+                Room(tree, sound, on, setSound = { on = !on; kept.edit { putBoolean("sound", on) } }, save = { kept.edit { putString("tree", tree.log) } }, tell = tell,
+                    dark = { dark -> WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } })
             }
         }
     }
@@ -97,12 +101,13 @@ private val SPOTS = FIR.indices.flatMap { j -> FIR[j].indices.filter { FIR[j][it
 /**
  * The whole room: a line of buttons on top, the tree, the tray of ornaments below.
  * `open` and `frozen` are for drawing it as a picture: a panel that is open ("rules", "clear" or none), and time standing still.
+ * `dark` is told whether the room is dark (its lights on), for the marks of the system's bars.
  * `tell`, if given, is told what happens as it happens (see MainActivity.tell): "box x0 y0 x1 y1" (where the tree's picture is on the screen),
  * "pick 3", "hang 3 512 640 7" (kind, place in thousandths of the picture, how many hang now), "miss 20 100", "full",
  * "move 512 640 7" (where the moved one hangs now), "drop 6" (how many hang now), "swing 4", "undo 5", "clear", "lit 1".
  */
 @Composable
-fun Room(tree: Tree, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save: () -> Unit, open: String = "", frozen: Boolean = false, tell: ((String) -> Unit)? = null) {
+fun Room(tree: Tree, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save: () -> Unit, open: String = "", frozen: Boolean = false, tell: ((String) -> Unit)? = null, dark: (Boolean) -> Unit = {}) {
     var beat by remember { mutableIntStateOf(0) }
     var pick by rememberSaveable { mutableIntStateOf(0) }
     var sheet by rememberSaveable { mutableStateOf(open) }
@@ -122,6 +127,7 @@ fun Room(tree: Tree, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
     val count = beat.let { tree.hung.size }; val lit = beat.let { tree.lit }; val steps = beat.let { tree.steps }
     val glow by animateFloatAsState(if (lit) 1f else 0f, tween(if (frozen) 0 else 700), label = "glow")
     val words = lerp(INK, CREAM, glow)
+    LaunchedEffect(lit) { dark(lit) }
 
     // Time goes while the lights flicker, and for a few seconds after something was hung or touched (while it swings).
     LaunchedEffect(lit, stir, frozen) {
@@ -171,18 +177,22 @@ fun Room(tree: Tree, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, save
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(); val lay = Lay(size.toSize()); val (x, y) = lay.back(down.position); val i = tree.at(x, y, REACH)
-                                    if (i < 0) { down.consume(); hangAt(x, y); return@awaitEachGesture }
+                                    // A bare place: the ornament hangs when the finger is lifted there, not when it comes down (a swipe from the edge of the screen, for going back, is not a press).
+                                    if (i < 0) { if (waitForUpOrCancellation() != null) hangAt(x, y); return@awaitEachGesture }
                                     // An ornament is under the finger. It is lifted once the finger moves; let go without moving, it only swings.
-                                    val grab = down.position - Offset(lay.x(tree.hung[i].x), lay.y(tree.hung[i].y)); var moved = false; var at = down.position
+                                    // (It is held as the thing itself, not as its place in the list: a step back or a clearing by another finger changes the list meanwhile.)
+                                    val held = tree.hung[i]; val grab = down.position - Offset(lay.x(held.x), lay.y(held.y)); var moved = false; var at = down.position; var let = false
                                     try {
                                         while (true) {
                                             val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!c.pressed) break
+                                            // (A touch that is taken away, by the system or another finger's gesture, comes as lifted and already used: it is not a letting go.)
+                                            if (!c.pressed) { let = !c.isConsumed; break }
                                             at = c.position
-                                            if (!moved && (at - down.position).getDistance() > viewConfiguration.touchSlop) { moved = true; lifted = i }
-                                            if (moved) { finger = at - grab; c.consume() }
+                                            if (!moved && (at - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                            if (moved) { finger = at - grab; lifted = tree.hung.indexOf(held); c.consume() }
                                         }
-                                        if (moved) lay.back(at - grab).let { (tx, ty) -> letGo(i, tx, ty) } else touch(i)
+                                        val now = tree.hung.indexOf(held)
+                                        if (let && now >= 0) { if (moved) lay.back(at - grab).let { (tx, ty) -> letGo(now, tx, ty) } else touch(now) }
                                     } finally { lifted = -1 }
                                 }
                             },
