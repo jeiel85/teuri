@@ -1,6 +1,14 @@
-# 트리 꾸미기 (가칭)
+<img src="docs/icon.webp" width="112" align="right" alt="트리 꾸미기 아이콘">
+
+# 트리 꾸미기 — 크리스마스트리 장난감
 
 크리스마스트리에 장식을 다는 장난감입니다. 아래에서 장식을 고르고 나무를 누르면 그 자리에 달립니다. 점수도 끝도 없습니다.
+
+**[소개 페이지](https://jeiel85.github.io/teuri/)**
+
+| 영어 이름 | 장르 | 기기 | 기술 | 상태 |
+|---|---|---|---|---|
+| Trim the Tree | 크리스마스트리 장난감 | Android 8.0 이상 | Kotlin · Jetpack Compose | 소스 공개, Play 배포 미정 |
 
 - 이름은 가칭이고, Play 배포는 정하지 않았습니다. 저장소는 공개입니다.
 - 패키지: `com.jeiel85.teuri` (디버그는 `.debug`)
